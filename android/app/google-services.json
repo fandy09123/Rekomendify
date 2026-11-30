@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "366744685351",
+    "project_id": "desaku-rekomendify",
+    "storage_bucket": "desaku-rekomendify.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:366744685351:android:d1d444493302a49e383702",
+        "android_client_info": {
+          "package_name": "com.rekomendify.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAqbweCVcLOUEuIPcblDS5-7AYYDnRPdN8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

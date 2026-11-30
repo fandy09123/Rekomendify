@@ -6,7 +6,7 @@ import { getRegionBySlug, listRegionAds } from "@/lib/public-data";
 import { PromotedBadge } from "@/components/ads";
 import { HomeHero } from "@/components/home-hero";
 import { PageShell, LocationCard } from "@/components/rekomendify";
-import { ArrowLeft, Bookmark, LayoutGrid, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, Bookmark, LayoutGrid, MoreHorizontal, CalendarDays, Eye } from "lucide-react";
 import { setLastRegion, clearLastRegion } from "@/lib/last-region";
 import { trackDailyVisit } from "@/lib/analytics";
 import { seededShuffle, useSessionSeed } from "@/lib/ordering";
@@ -15,7 +15,8 @@ import { PushFollowButton } from "@/components/push-follow-button";
 import { useIncrementalList } from "@/hooks/use-incremental-list";
 import { InfiniteListFooter } from "@/components/infinite-list-footer";
 import { javaneseDayInfo } from "@/lib/javanese-calendar";
-import { CalendarDays } from "lucide-react";
+import { IncidentTicker } from "@/components/incident-ticker";
+import { registerNativePush } from "@/lib/native-push";
 
 const searchSchema = z.object({
   src: z.enum(["qr", "gps", "direct"]).optional(),
@@ -37,8 +38,8 @@ export const Route = createFileRoute("/r/$slug")({
     if (!r) return {};
     return {
       meta: [
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+        { property: "og:type", content: "website" },
+        { name: "twitter:card", content: "summary_large_image" },
         { title: `${r.name} — Rekomendify` },
         { name: "description", content: r.tagline || r.description || `Jelajahi ${r.name}` },
         { property: "og:title", content: r.name },
@@ -53,7 +54,11 @@ export const Route = createFileRoute("/r/$slug")({
     };
   },
   component: RegionPage,
-  errorComponent: ({ error }) => <div className="p-8 text-center text-sm">{error instanceof Error ? error.message : String(error)}</div>,
+  errorComponent: ({ error }) => (
+    <div className="p-8 text-center text-sm">
+      {error instanceof Error ? error.message : String(error)}
+    </div>
+  ),
   notFoundComponent: () => <div className="p-8 text-center">Wilayah tidak ditemukan.</div>,
 });
 
@@ -73,7 +78,7 @@ function RegionPage() {
     queryFn: () => listRegionAds({ data: { regionSlug: slug } }),
   });
 
-  // Urutan tempat biasa bervariasi per sesi, tetapi stabil selama halaman dibuka.
+  // Urutan tempat stabil selama satu sesi
   const seed = useSessionSeed();
   const shuffledRest = useMemo(() => {
     const promoted = new Set<string>(
@@ -83,36 +88,31 @@ function RegionPage() {
     return seededShuffle(plain, seed, `home:${slug}`);
   }, [data?.locations, ads?.featured, seed, slug]);
 
-  // Render bertahap: hanya sebagian daftar yang masuk DOM saat initial load.
   const restPage = useIncrementalList(shuffledRest, `home:${slug}`, 10);
 
-  // Hari pasaran dihitung di client agar mengikuti tanggal lokal pengguna.
   const [javaDay, setJavaDay] = useState<ReturnType<typeof javaneseDayInfo> | null>(null);
   useEffect(() => setJavaDay(javaneseDayInfo()), []);
 
-
   useEffect(() => {
     if (!data?.region) return;
-    // Satu kunjungan per wilayah per hari (throttle lokal) — bolak-balik
-    // navigasi maupun buka-tutup aplikasi tidak menghasilkan INSERT berulang.
     void trackDailyVisit({ regionId: data.region.id, source: (src ?? "direct") as any });
     setLastRegion(data.region.slug);
+
+    // Otomatis daftarkan Push Notification native Android jika berjalan di HP
+    void registerNativePush(data.region.slug);
   }, [data?.region?.id, data?.region?.slug, src]);
 
   if (!data) return null;
   const { region, categories, locations } = data;
-  // Lokasi yang disorot berbayar diangkat ke depan daftar rekomendasi utama.
   const promotedIds = new Set<string>(
     (ads?.featured ?? []).map((a: any) => a.location_id).filter(Boolean),
   );
-  // Featured tidak pernah diacak — urutannya mengikuti mekanisme bisnis.
   const featured = [
     ...locations.filter((l: any) => promotedIds.has(l.id)),
     ...locations.filter((l: any) => l.is_featured && !promotedIds.has(l.id)),
   ];
   const rest = shuffledRest;
 
-  // Beranda hanya menampilkan sebagian ikon kategori agar tetap ringkas.
   const MAX_SHORTCUTS = 9;
   const hasOverflow = categories.length > MAX_SHORTCUTS + 1;
   const shortcuts = hasOverflow ? categories.slice(0, MAX_SHORTCUTS) : categories;
@@ -120,6 +120,12 @@ function RegionPage() {
   return (
     <>
       <PageShell>
+        {/* Papan Informasi Darurat / Situasi Jalan (Running Text) */}
+        <IncidentTicker
+          text={(region as any).incident_ticker_text}
+          active={(region as any).incident_ticker_active}
+        />
+
         <div className="batik-bg pb-6">
           <div className="mx-auto max-w-md px-5 pt-6">
             <div className="flex items-center justify-between gap-1.5 sm:gap-2">
@@ -134,7 +140,6 @@ function RegionPage() {
                 <span className="text-xs">Keluar</span>
               </Link>
               <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
-                <PushFollowButton regionSlug={region.slug} regionName={region.name} />
                 <ShareButton
                   title={`${region.name} — Rekomendify`}
                   text={`Jelajahi ${region.name} lewat Rekomendify`}
@@ -156,26 +161,40 @@ function RegionPage() {
               Wilayah Wisata
             </p>
             <h1 className="mt-1 line-clamp-2 font-display text-3xl leading-tight">{region.name}</h1>
-            {/* Tinggi dibatasi agar tagline panjang tidak mendorong konten di bawahnya. */}
             {region.tagline && (
               <p className="mt-1 line-clamp-2 text-sm leading-snug text-muted-foreground">
                 {region.tagline}
               </p>
             )}
 
-            {javaDay && (
-              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs text-muted-foreground">
-                <CalendarDays className="size-3.5 shrink-0 text-primary" aria-hidden />
-                <span>
-                  Hari ini • <span className="font-semibold text-foreground">{javaDay.short}</span>
-                  <span className="hidden min-[380px]:inline">, {javaDay.dateLabel}</span>
-                </span>
-              </p>
-            )}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {javaDay && (
+                <p className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs text-muted-foreground">
+                  <CalendarDays className="size-3.5 shrink-0 text-primary" aria-hidden />
+                  <span>
+                    Hari ini •{" "}
+                    <span className="font-semibold text-foreground">{javaDay.short}</span>
+                    <span className="hidden min-[380px]:inline">, {javaDay.dateLabel}</span>
+                  </span>
+                </p>
+              )}
 
+              {/* Indikator Jangkauan / Total Pembaca (Ikon Mata) */}
+              {typeof (region as any).cached_view_count === "number" && (
+                <p className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs text-muted-foreground">
+                  <Eye className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  <span>
+                    <strong className="text-foreground">
+                      {Number((region as any).cached_view_count).toLocaleString("id-ID")}
+                    </strong>{" "}
+                    warga
+                  </span>
+                </p>
+              )}
+            </div>
 
+            <PushFollowButton regionSlug={region.slug} regionName={region.name} />
 
-            {/* Maskot & promosi berbagi satu ruang visual dengan rasio tetap. */}
             <HomeHero
               regionSlug={region.slug}
               mascotName={region.mascot_name || "Cak Mulyo & Jeng Sari"}
@@ -317,7 +336,6 @@ function RegionPage() {
             onLoadMore={restPage.loadMore}
             emptyDoneLabel="Semua tempat sudah ditampilkan."
           />
-
         </div>
       </PageShell>
     </>

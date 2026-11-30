@@ -832,11 +832,14 @@ export type Database = {
       regions: {
         Row: {
           admin_whatsapp: string | null
+          cached_view_count: number
           coordinates: string | null
           cover_image_url: string | null
           created_at: string
           description: string | null
           id: string
+          incident_ticker_active: boolean
+          incident_ticker_text: string | null
           is_published: boolean
           mascot_name: string | null
           name: string
@@ -847,11 +850,14 @@ export type Database = {
         }
         Insert: {
           admin_whatsapp?: string | null
+          cached_view_count?: number
           coordinates?: string | null
           cover_image_url?: string | null
           created_at?: string
           description?: string | null
           id?: string
+          incident_ticker_active?: boolean
+          incident_ticker_text?: string | null
           is_published?: boolean
           mascot_name?: string | null
           name: string
@@ -862,11 +868,14 @@ export type Database = {
         }
         Update: {
           admin_whatsapp?: string | null
+          cached_view_count?: number
           coordinates?: string | null
           cover_image_url?: string | null
           created_at?: string
           description?: string | null
           id?: string
+          incident_ticker_active?: boolean
+          incident_ticker_text?: string | null
           is_published?: boolean
           mascot_name?: string | null
           name?: string

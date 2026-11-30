@@ -1,4 +1,4 @@
-package com.rekomendify.desaku;
+package com.rekomendify.app;
 
 import android.Manifest;
 import android.app.AlertDialog;
